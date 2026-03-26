@@ -1,0 +1,32 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "deadrift scan",
+      "type": "python",
+      "request": "launch",
+      "module": "deadrift.cli",
+      "args": ["scan", "tests/fixtures/sample_project", "--no-git"],
+      "console": "integratedTerminal",
+      "env": { "PYTHONPATH": "${workspaceFolder}/src" }
+    },
+    {
+      "name": "deadrift score",
+      "type": "python",
+      "request": "launch",
+      "module": "deadrift.cli",
+      "args": ["score", "legacy_export_csv", "--path", "tests/fixtures/sample_project"],
+      "console": "integratedTerminal",
+      "env": { "PYTHONPATH": "${workspaceFolder}/src" }
+    },
+    {
+      "name": "pytest",
+      "type": "python",
+      "request": "launch",
+      "module": "pytest",
+      "args": ["tests/", "-v"],
+      "console": "integratedTerminal",
+      "env": { "PYTHONPATH": "${workspaceFolder}/src" }
+    }
+  ]
+}
