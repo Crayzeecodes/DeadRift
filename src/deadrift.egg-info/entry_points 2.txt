@@ -1,2 +1,0 @@
-[console_scripts]
-deadrift = deadrift.cli:main
