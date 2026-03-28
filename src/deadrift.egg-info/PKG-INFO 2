@@ -1,0 +1,12 @@
+Metadata-Version: 2.4
+Name: deadrift
+Version: 0.1.0
+Summary: Find every piece of code your team is afraid to delete.
+Requires-Python: >=3.11
+Requires-Dist: typer>=0.12.0
+Requires-Dist: rich>=13.7.0
+Requires-Dist: gitpython>=3.1.40
+Requires-Dist: networkx>=3.2.1
+Requires-Dist: requests>=2.31.0
+Provides-Extra: dev
+Requires-Dist: pytest>=7.4.0; extra == "dev"
