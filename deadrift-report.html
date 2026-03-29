@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="UTF-8"><title>deadrift report</title>
+<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+           background: #0d1117; color: #e6edf3; padding: 32px; }
+    h1 { font-size: 28px; font-weight: 700; margin-bottom: 4px; }
+    h1 span { color: #f85149; }
+    .meta { color: #8b949e; font-size: 14px; margin-bottom: 32px; }
+    .stats { display: flex; gap: 24px; margin-bottom: 32px; }
+    .stat { background: #161b22; border: 1px solid #30363d; border-radius: 8px;
+            padding: 16px 24px; min-width: 120px; }
+    .stat-num { font-size: 32px; font-weight: 700; }
+    .stat-label { font-size: 12px; color: #8b949e; margin-top: 4px; }
+    .red { color: #f85149; } .yellow { color: #d29922; }
+    .cyan { color: #58a6ff; } .green { color: #3fb950; }
+    table { width: 100%; border-collapse: collapse; background: #161b22;
+            border: 1px solid #30363d; border-radius: 8px; overflow: hidden; }
+    th { background: #21262d; padding: 12px 16px; text-align: left;
+         font-size: 12px; color: #8b949e; text-transform: uppercase;
+         border-bottom: 1px solid #30363d; }
+    td { padding: 12px 16px; border-bottom: 1px solid #21262d; font-size: 14px; }
+    tr:hover td { background: #1c2128; }
+    .badge { display: inline-block; padding: 2px 8px; border-radius: 12px;
+             font-size: 11px; font-weight: 600; }
+    .badge-HIGH   { background: #3d1a1a; color: #f85149; border: 1px solid #f85149; }
+    .badge-MEDIUM { background: #2d2207; color: #d29922; border: 1px solid #d29922; }
+    .badge-LOW    { background: #0d2344; color: #58a6ff; border: 1px solid #58a6ff; }
+    .badge-SAFE   { background: #0d2f1e; color: #3fb950; border: 1px solid #3fb950; }
+    .score { font-weight: 700; font-size: 16px; }
+    .signals { font-size: 12px; color: #8b949e; }
+    .file { font-family: monospace; font-size: 12px; color: #8b949e; }
+    .footer { margin-top: 32px; font-size: 12px; color: #484f58; text-align: center; }
+    .filter-bar { display: flex; gap: 12px; margin-bottom: 20px; }
+    .filter-btn { padding: 6px 16px; border-radius: 6px; border: 1px solid #30363d;
+                  background: #21262d; color: #e6edf3; cursor: pointer; font-size: 13px; }
+    .filter-btn.active { border-color: #58a6ff; color: #58a6ff; }
+    </style></head>
+<body>
+<h1>&#128128; dead<span>rift</span></h1>
+<p class="meta">Generated 2026-03-28 18:56 &middot; /Users/zeeshankhan/Documents/Projects/deadrift/tests/fixtures/sample_project</p>
+<div class="stats">
+  <div class="stat"><div class="stat-num">2</div><div class="stat-label">Files Scanned</div></div>
+  <div class="stat"><div class="stat-num">6</div><div class="stat-label">Symbols Found</div></div>
+  <div class="stat"><div class="stat-num red">0</div><div class="stat-label">High Confidence</div></div>
+  <div class="stat"><div class="stat-num yellow">0</div><div class="stat-label">Medium Confidence</div></div>
+  <div class="stat"><div class="stat-num cyan">6</div><div class="stat-label">Low Confidence</div></div>
+</div>
+<div class="filter-bar">
+  <button class="filter-btn active" onclick="filterTable('ALL', this)">All</button>
+  <button class="filter-btn" onclick="filterTable('HIGH', this)">High</button>
+  <button class="filter-btn" onclick="filterTable('MEDIUM', this)">Medium</button>
+  <button class="filter-btn" onclick="filterTable('LOW', this)">Low</button>
+</div>
+<table id="rt">
+<thead><tr><th>Risk</th><th>Score</th><th>Symbol</th><th>File</th><th>Signals</th></tr></thead>
+<tbody>
+    <tr data-risk="LOW"><td><span class="badge badge-LOW">LOW</span></td><td><span class="score cyan">45%</span></td><td><strong>process_order</strong></td><td class="file">services.py:11</td><td class="signals">no callers, no traffic data, no ticket ref</td></tr>
+    <tr data-risk="LOW"><td><span class="badge badge-LOW">LOW</span></td><td><span class="score cyan">45%</span></td><td><strong>legacy_export_csv</strong></td><td class="file">services.py:23</td><td class="signals">no callers, no traffic data, no ticket ref</td></tr>
+    <tr data-risk="LOW"><td><span class="badge badge-LOW">LOW</span></td><td><span class="score cyan">45%</span></td><td><strong>old_migration_helper</strong></td><td class="file">services.py:29</td><td class="signals">no callers, no traffic data, no ticket ref</td></tr>
+    <tr data-risk="LOW"><td><span class="badge badge-LOW">LOW</span></td><td><span class="score cyan">45%</span></td><td><strong>LegacyReportBuilder</strong></td><td class="file">services.py:34</td><td class="signals">no callers, no traffic data, no ticket ref</td></tr>
+    <tr data-risk="LOW"><td><span class="badge badge-LOW">LOW</span></td><td><span class="score cyan">45%</span></td><td><strong>build</strong></td><td class="file">services.py:37</td><td class="signals">no callers, no traffic data, no ticket ref</td></tr>
+    <tr data-risk="LOW"><td><span class="badge badge-LOW">LOW</span></td><td><span class="score cyan">45%</span></td><td><strong>export</strong></td><td class="file">services.py:40</td><td class="signals">no callers, no traffic data, no ticket ref</td></tr>
+</tbody></table>
+<div class="footer">Generated by <strong>deadrift</strong></div>
+<script>
+function filterTable(level, btn) {
+  document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+  btn.classList.add('active');
+  document.querySelectorAll('#rt tbody tr').forEach(row => {
+    row.style.display = (level === 'ALL' || row.dataset.risk === level) ? '' : 'none';
+  });
+}
+</script>
+</body></html>

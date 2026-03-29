@@ -5,8 +5,26 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "deadrift"
 version = "0.1.0"
-description = "Find every piece of code your team is afraid to delete."
+description = "Find every piece of code your team is afraid to delete — and prove it's safe."
+readme = "README.md"
 requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "Zeeshan Khan", email = "zeeshankhan@example.com" }]
+keywords = [
+    "dead-code", "static-analysis", "developer-tools",
+    "cli", "ast", "code-quality", "refactoring",
+    "git", "technical-debt",
+]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Topic :: Software Development :: Quality Assurance",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Environment :: Console",
+]
 dependencies = [
     "typer>=0.12.0",
     "rich>=13.7.0",
@@ -16,10 +34,16 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=7.4.0"]
+dev = ["pytest>=7.4.0", "pytest-cov>=4.1.0"]
 
 [project.scripts]
 deadrift = "deadrift.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/zeeshankhan/deadrift"
+Repository = "https://github.com/zeeshankhan/deadrift"
+Issues = "https://github.com/zeeshankhan/deadrift/issues"
+Changelog = "https://github.com/zeeshankhan/deadrift/blob/main/CHANGELOG.md"
 
 [tool.setuptools.packages.find]
 where = ["src"]
