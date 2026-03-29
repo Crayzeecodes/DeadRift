@@ -1,13 +1,33 @@
 Metadata-Version: 2.4
 Name: deadrift
-Version: 0.1.0
+Version: 0.1.1
 Summary: Find every piece of code your team is afraid to delete — and prove it's safe.
-Author-email: Zeeshan Khan <zeeshankhan@example.com>
-License: MIT
+Author: Zeeshan Khan
+License: MIT License
+        
+        Copyright (c) 2026 Zeeshan Khan
+        
+        Permission is hereby granted, free of charge, to any person obtaining a copy
+        of this software and associated documentation files (the "Software"), to deal
+        in the Software without restriction, including without limitation the rights
+        to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+        copies of the Software, and to permit persons to whom the Software is
+        furnished to do so, subject to the following conditions:
+        
+        The above copyright notice and this permission notice shall be included in all
+        copies or substantial portions of the Software.
+        
+        THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+        IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+        FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+        AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+        LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+        OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+        SOFTWARE.
+        
 Project-URL: Homepage, https://github.com/zeeshankhan/deadrift
 Project-URL: Repository, https://github.com/zeeshankhan/deadrift
 Project-URL: Issues, https://github.com/zeeshankhan/deadrift/issues
-Project-URL: Changelog, https://github.com/zeeshankhan/deadrift/blob/main/CHANGELOG.md
 Keywords: dead-code,static-analysis,developer-tools,cli,ast,code-quality,refactoring,git,technical-debt
 Classifier: Development Status :: 3 - Alpha
 Classifier: Intended Audience :: Developers
@@ -36,10 +56,10 @@ Dynamic: license-file
 
 **Find every piece of code your team is afraid to delete — and prove it's safe.**
 
-[![PyPI version](https://img.shields.io/pypi/v/deadrift.svg)](https://pypi.org/project/deadrift/)
+[![PyPI version](https://badge.fury.io/py/deadrift.svg)](https://pypi.org/project/deadrift/)
 [![Python 3.11+](https://img.shields.io/badge/python-3.11+-blue.svg)](https://www.python.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-46%20passing-brightgreen.svg)](.github/workflows/deadrift.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://github.com/zeeshankhan/deadrift/blob/main/LICENSE)
+[![Tests](https://img.shields.io/badge/tests-46%20passing-brightgreen.svg)](https://github.com/zeeshankhan/deadrift/actions)
 
 </div>
 
@@ -53,22 +73,22 @@ deadrift fixes that. It combines static analysis, git history, ticket status, an
 ```
 deadrift scan .
 
-  2 files · 14 symbols · 11 flagged
+  14 symbols scanned · 11 flagged
 
-  ╭──────┬───────┬─────────────────────────┬─────────────┬──────────────────────────╮
-  │ Risk │ Score │ Symbol                  │ File        │ Signals                  │
-  ├──────┼───────┼─────────────────────────┼─────────────┼──────────────────────────┤
-  │ HIGH │  94%  │ legacy_export_csv       │ services.py │ no callers, ticket closed│
-  │ HIGH │  91%  │ LegacyBillingService    │ services.py │ no callers, untouched 8m │
-  │ MED  │  73%  │ send_sms_notification   │ services.py │ no callers, no ticket    │
-  ╰──────┴───────┴─────────────────────────┴─────────────┴──────────────────────────╯
+  ╭──────┬───────┬──────────────────────────┬─────────────┬──────────────────────────╮
+  │ Risk │ Score │ Symbol                   │ File        │ Signals                  │
+  ├──────┼───────┼──────────────────────────┼─────────────┼──────────────────────────┤
+  │ HIGH │  94%  │ legacy_export_csv        │ services.py │ no callers, ticket closed│
+  │ HIGH │  91%  │ LegacyBillingService     │ services.py │ no callers, untouched 8m │
+  │ MED  │  73%  │ send_sms_notification    │ services.py │ no callers, no ticket    │
+  ╰──────┴───────┴──────────────────────────┴─────────────┴──────────────────────────╯
 ```
 
 ---
 
 ## What makes deadrift different
 
-Every existing dead code tool runs static analysis only — if nothing calls a symbol, it's flagged.
+Every existing dead code tool runs static analysis only.
 
 deadrift combines **three independent signals** into one confidence score:
 
@@ -77,8 +97,6 @@ deadrift combines **three independent signals** into one confidence score:
 | Static call graph | Does any code call this? | ✅ Everyone |
 | Git history + ticket refs | Does a living ticket justify this code? | ❌ Nobody |
 | Production traffic | Is this endpoint actually receiving requests? | ❌ Nobody |
-
-That means deadrift knows the difference between code that *looks* unused and code that is *proven* unused across your entire engineering organisation.
 
 ---
 
@@ -91,108 +109,77 @@ pipx install deadrift
 
 ---
 
-## Usage
-
-### Scan a codebase
+## Quick start
 ```bash
-# Quick scan (no git needed)
-deadrift scan . --no-git
-
-# Full scan with git history
+# Scan any Python project
 deadrift scan .
 
-# With GitHub Issues ticket checking
-deadrift scan . --github-repo owner/repo --github-token ghp_xxx
-
-# With production traffic from nginx logs
-deadrift scan . --traffic-log /var/log/nginx/access.log
-
-# All signals combined
-deadrift scan . \
-  --github-repo owner/repo \
-  --github-token ghp_xxx \
-  --traffic-log /var/log/nginx/access.log
+# Interactive dead code removal
+deadrift prune . --threshold 60
 
 # Generate HTML dashboard
-deadrift scan . --html
-open deadrift-report.html
+deadrift scan . --html && open deadrift-report.html
 
-# Output JSON (for CI/scripts)
-deadrift scan . --json > results.json
-```
-
-### Interactively remove dead code
-```bash
-# Preview first (no files changed)
-deadrift prune . --dry-run
-
-# Interactive mode — choose for each symbol:
-#   d = delete permanently
-#   c = comment out (reversible)
-#   k = keep forever (suppress)
-#   s = skip for now
-deadrift prune . --threshold 60
-```
-
-### Inspect a specific symbol
-```bash
-deadrift score legacy_export_csv --path .
-```
-```
-legacy_export_csv  94% confidence dead
-  File:     src/services.py:37
-  Callers:  none
-  Tickets:  none found in git history
-  Traffic:  0 requests (last 90 days)
-  Modified: 287 days ago
-```
-
-### Clean AI-generated garbage comments
-```bash
-# Preview
-deadrift clean-comments . --dry-run
-
-# Remove lines like:
-#   # This is 100% working and fully tested! 🎉
-#   # AI generated this perfectly, no changes needed!!!
-#   # LGTM 👍 - AI reviewed
+# Clean AI-generated garbage comments
 deadrift clean-comments .
-```
-
-### Add warning annotations (non-destructive)
-```bash
-deadrift annotate . --threshold 60
 ```
 
 ---
 
-## How scoring works
+## Full command reference
 
-Each symbol gets a confidence score from 0–100:
+### `deadrift scan` — find dead code
+```bash
+deadrift scan .                          # scan with git history
+deadrift scan . --no-git                 # skip git (faster)
+deadrift scan . --threshold 60           # only show 60%+ confidence
+deadrift scan . --html                   # generate HTML dashboard
+deadrift scan . --json > results.json    # JSON output for CI
 
-| Score | Label | Meaning |
-|-------|-------|---------|
-| 80–100% | HIGH | Almost certainly safe to delete |
-| 60–79% | MEDIUM | Probably safe — review recommended |
-| 30–59% | LOW | Suspicious — check manually |
-| 0–29% | SAFE | Likely alive — leave it |
+# With all signals
+deadrift scan . \
+  --github-repo owner/repo \
+  --github-token ghp_xxx \
+  --traffic-log /var/log/nginx/access.log
+```
 
-**Signals that increase the score (toward dead):**
-- No static callers found in codebase (+30)
-- Zero production traffic (+20)
-- File untouched for 1+ year (+20)
-- Linked ticket is CLOSED (+20)
-- File untouched for 6+ months (+10)
+### `deadrift prune` — interactively remove dead code
+```bash
+deadrift prune . --dry-run               # preview only
+deadrift prune . --threshold 60          # interactive: d/c/k/s per symbol
+```
+For each symbol you choose:
+- `d` — delete permanently
+- `c` — comment out (reversible)
+- `k` — keep forever (adds `# deadrift: keep`)
+- `s` — skip for now
 
-**Signals that decrease the score (toward alive):**
-- Has 3+ callers in codebase (-55)
-- High production traffic (-60)
-- Linked ticket is OPEN (-25)
-- Has 1–2 callers (-40)
-- Is an HTTP endpoint (-15)
-- Modified in last 30 days (-10)
+### `deadrift score` — inspect one symbol
+```bash
+deadrift score legacy_export_csv --path .
+```
 
-**Suppression:** Add `# deadrift: keep` anywhere above a `def` or `class` to permanently suppress it:
+### `deadrift annotate` — add warning comments (non-destructive)
+```bash
+deadrift annotate . --threshold 60 --dry-run
+deadrift annotate . --threshold 60
+```
+
+### `deadrift clean-comments` — remove AI garbage comments
+```bash
+deadrift clean-comments . --dry-run
+deadrift clean-comments .
+```
+Removes lines like:
+- `# This is 100% working and fully tested! 🎉`
+- `# AI generated this perfectly, no changes needed!!!`
+- `# LGTM 👍 - AI reviewed`
+
+---
+
+## Suppression
+
+Add `# deadrift: keep` above any `def` or `class` to suppress it forever:
 ```python
 # deadrift: keep
 def emergency_payment_fallback(amount: float) -> bool:
@@ -203,14 +190,9 @@ def emergency_payment_fallback(amount: float) -> bool:
 ---
 
 ## GitHub Action
-
-Add to your repo to scan every PR automatically:
 ```yaml
-# .github/workflows/deadrift.yml
 name: deadrift
-
 on: [pull_request]
-
 jobs:
   scan:
     runs-on: ubuntu-latest
@@ -223,59 +205,20 @@ jobs:
       - run: deadrift scan . --threshold 60
 ```
 
-deadrift will comment on PRs with a full dead code report.
-
 ---
 
-## CI/CD integration
-```bash
-# Fail CI if dead code above 80% confidence is found
-deadrift scan . --threshold 80 || exit 1
-```
+## How scoring works
 
----
+| Score | Label | Meaning |
+|-------|-------|---------|
+| 80–100% | HIGH | Almost certainly safe to delete |
+| 60–79% | MEDIUM | Probably safe — review recommended |
+| 30–59% | LOW | Suspicious — check manually |
+| 0–29% | SAFE | Likely alive — leave it |
 
-## How it works
-```
-Your codebase
-      │
-      ▼
-AST Parser (tree-sitter)
-  → finds every function, class, endpoint
-  → builds static call graph
-      │
-      ▼
-Git Analyzer
-  → last modified date per file
-  → ticket IDs from commit messages (#441, PROJ-102)
-      │
-      ▼
-Ticket Connector (GitHub Issues / Jira / Linear)
-  → checks if linked tickets are open or closed
-      │
-      ▼
-Traffic Analyzer (nginx / Apache / OTEL)
-  → maps real production traffic onto endpoints
-      │
-      ▼
-Confidence Scorer
-  → combines all signals into 0–100% score
-      │
-      ▼
-CLI / HTML Report / GitHub PR
-  → you decide: delete, comment out, or suppress
-```
+**Signals toward dead:** no callers (+30), zero traffic (+20), untouched 1yr (+20), ticket closed (+20)
 
----
-
-## Supported languages
-
-| Language | Parser | Dead Code | Notes |
-|----------|--------|-----------|-------|
-| Python | `ast` | ✅ | Full support |
-| JavaScript | tree-sitter | 🔜 | Coming in v0.2 |
-| TypeScript | tree-sitter | 🔜 | Coming in v0.2 |
-| Go | tree-sitter | 🔜 | Coming in v0.3 |
+**Signals toward alive:** high traffic (-60), 3+ callers (-55), 1-2 callers (-40), ticket open (-25)
 
 ---
 
@@ -283,22 +226,19 @@ CLI / HTML Report / GitHub PR
 
 | Feature | deadrift | Vulture | Skylos |
 |---------|----------|---------|--------|
-| Static AST analysis | ✅ | ✅ | ✅ |
+| Static AST | ✅ | ✅ | ✅ |
 | Git history mining | ✅ | ❌ | ❌ |
-| Ticket lifecycle linking | ✅ | ❌ | ❌ |
-| Production traffic analysis | ✅ | ❌ | ❌ |
-| Multi-signal confidence score | ✅ | ❌ | ❌ |
-| Interactive prune (d/c/k/s) | ✅ | ❌ | ❌ |
+| Ticket linking | ✅ | ❌ | ❌ |
+| Production traffic | ✅ | ❌ | ❌ |
+| Multi-signal score | ✅ | ❌ | ❌ |
+| Interactive prune | ✅ | ❌ | ❌ |
 | HTML dashboard | ✅ | ❌ | ❌ |
-| GitHub Action | ✅ | ❌ | ✅ |
 | AI comment cleaner | ✅ | ❌ | ❌ |
-| Auto PR generation | ✅ | ❌ | ✅ |
+| GitHub Action | ✅ | ❌ | ✅ |
 
 ---
 
 ## Contributing
-
-PRs welcome. Please read [CONTRIBUTING.md](CONTRIBUTING.md) first.
 ```bash
 git clone https://github.com/zeeshankhan/deadrift
 cd deadrift
@@ -307,15 +247,17 @@ pip install -e ".[dev]"
 pytest tests/ -v
 ```
 
+PRs welcome. See [CONTRIBUTING.md](CONTRIBUTING.md).
+
 ---
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT © Zeeshan Khan — see [LICENSE](LICENSE).
 
 ---
 
 <div align="center">
 Built with frustration by a developer who was scared to delete code.<br>
-If deadrift helped you, please ⭐ the repo.
+<strong>If deadrift helped you, ⭐ the repo.</strong>
 </div>
