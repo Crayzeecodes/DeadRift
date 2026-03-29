@@ -1,3 +1,4 @@
+LICENSE
 README.md
 pyproject.toml
 src/deadrift/__init__.py
@@ -9,10 +10,15 @@ src/deadrift.egg-info/dependency_links.txt
 src/deadrift.egg-info/entry_points.txt
 src/deadrift.egg-info/requires.txt
 src/deadrift.egg-info/top_level.txt
+src/deadrift/connectors/__init__.py
+src/deadrift/connectors/github_connector.py
+src/deadrift/connectors/traffic_analyzer.py
 src/deadrift/core/__init__.py
 src/deadrift/core/ast_parser.py
 src/deadrift/core/git_analyzer.py
 src/deadrift/reporters/__init__.py
+src/deadrift/reporters/html_reporter.py
+src/deadrift/reporters/pr_generator.py
 src/deadrift/reporters/terminal.py
 src/deadrift/scoring/__init__.py
 src/deadrift/scoring/confidence.py
