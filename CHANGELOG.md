@@ -1,3 +1,14 @@
+## [0.2.0] — 2026-04-02
+
+### Added
+- Interactive prune command (d/c/k/s per symbol)
+- AI comment cleaner (clean-comments)
+- HTML dashboard report with dark mode + filters
+- Auto PR generator
+- GitHub Action — scans every PR
+- PyPI publish workflow
+- 41 passing tests
+
 # Changelog
 
 ## [0.1.0] — 2026-03-29
