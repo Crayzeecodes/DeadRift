@@ -1,8 +1,11 @@
 .venv/
 __pycache__/
 *.pyc
+*.pyo
 .pytest_cache/
 dist/
 build/
 *.egg-info/
 .env
+deadrift-report.html
+deadrift-results.json
