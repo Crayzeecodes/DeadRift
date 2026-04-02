@@ -15,12 +15,30 @@ from .scoring.confidence import score_all
 from .reporters.terminal import print_scan_result
 from .reporters.html_reporter import generate_html_report
 
+def version_callback(value: bool):
+    if value:
+        import deadrift
+        print("deadrift v" + deadrift.__version__)
+        raise typer.Exit()
+
 app = typer.Typer(
     name="deadrift",
     help="Find every piece of code your team is afraid to delete.",
     add_completion=False,
 )
 console = Console()
+
+
+@app.callback()
+def main_callback(
+    version: bool = typer.Option(
+        None, "--version", "-v",
+        callback=version_callback,
+        is_eager=True,
+        help="Show version and exit.",
+    ),
+):
+    pass
 
 
 def _run_pipeline(path, no_git, github_repo, github_token, traffic_log, threshold):
