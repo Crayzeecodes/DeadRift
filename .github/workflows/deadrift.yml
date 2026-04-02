@@ -1,46 +1,41 @@
-name: deadrift — Dead Code Check
+name: deadrift
 
 on:
   pull_request:
-    branches: [main, master, develop]
   push:
     branches: [main, master]
   workflow_dispatch:
 
 jobs:
-  deadrift:
-    name: Scan for Dead Code
+  scan:
+    name: Dead Code Scan
     runs-on: ubuntu-latest
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Install deadrift
         run: pip install deadrift
 
-      - name: Run deadrift scan
+      - name: Scan for dead code
+        id: scan
         run: |
-          deadrift scan . \
-            --threshold ${{ inputs.threshold || 60 }} \
-            --json > deadrift-results.json 2>/dev/null || true
-          deadrift scan . --threshold ${{ inputs.threshold || 60 }} || true
+          deadrift scan . --no-git --threshold 30 --json > deadrift-results.json 2>/dev/null || true
+          COUNT=$(python3 -c "import json; d=json.load(open('deadrift-results.json')); print(len(d))" 2>/dev/null || echo "0")
+          echo "dead_count=$COUNT" >> $GITHUB_OUTPUT
+          deadrift scan . --no-git --threshold 30 || true
 
-      - name: Upload HTML report
-        if: always()
-        run: |
-          deadrift scan . --no-git --html --html-out deadrift-report.html || true
+      - name: Generate HTML report
+        run: deadrift scan . --no-git --threshold 30 --html --html-out deadrift-report.html || true
 
-      - name: Upload report artifact
-        if: always()
+      - name: Upload report
         uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: deadrift-report
           path: |
@@ -55,48 +50,28 @@ jobs:
           script: |
             const fs = require('fs');
             let results = [];
-            try {
-              results = JSON.parse(fs.readFileSync('deadrift-results.json', 'utf8'));
-            } catch(e) { return; }
+            try { results = JSON.parse(fs.readFileSync('deadrift-results.json', 'utf8')); } catch(e) {}
 
-            if (results.length === 0) {
-              await github.rest.issues.createComment({
-                issue_number: context.issue.number,
-                owner: context.repo.owner,
-                repo: context.repo.repo,
-                body: '## �� deadrift\n\n✅ No dead code detected above threshold.'
-              });
-              return;
-            }
-
-            const rows = results
-              .slice(0, 20)
-              .map(s => `| \`${s.name}\` | ${s.score}% | ${s.file} |`)
-              .join('\n');
-
-            const body = `## 💀 deadrift — Dead Code Report
-
-Found **${results.length}** symbol(s) with high dead code confidence.
+            const body = results.length === 0
+              ? '## 💀 deadrift\n\n✅ No dead code detected above threshold.'
+              : `## 💀 deadrift — ${results.length} dead symbol(s) found
 
 | Symbol | Score | File |
 |--------|-------|------|
-${rows}
-${results.length > 20 ? `\n_...and ${results.length - 20} more. See full report in artifacts._` : ''}
+${results.slice(0,15).map(s => `| \`${s.name}\` | ${s.score}% | ${s.file} |`).join('\n')}
+${results.length > 15 ? `\n_...and ${results.length - 15} more. See artifacts for full report._` : ''}
 
-<details>
-<summary>How to fix</summary>
+**Fix locally:**
+\`\`\`bash
+pip install deadrift
+deadrift prune . --threshold 30
+\`\`\`
 
-- Run \`deadrift prune .\` locally to interactively remove dead code
-- Add \`# deadrift: keep\` above any symbol to suppress this alert
-- Run \`deadrift score <symbol_name>\` for a full breakdown
-</details>
-
----
-_Powered by [deadrift](https://github.com/zeeshankhan/deadrift)_`;
+Add \`# deadrift: keep\` above any def to suppress permanently.`;
 
             await github.rest.issues.createComment({
               issue_number: context.issue.number,
               owner: context.repo.owner,
               repo: context.repo.repo,
-              body: body
+              body
             });
