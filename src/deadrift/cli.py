@@ -1,5 +1,6 @@
 from __future__ import annotations
 import json
+import re
 import sys
 from pathlib import Path
 from typing import Optional
@@ -15,11 +16,13 @@ from .scoring.confidence import score_all
 from .reporters.terminal import print_scan_result
 from .reporters.html_reporter import generate_html_report
 
+
 def version_callback(value: bool):
     if value:
         import deadrift
         print("deadrift v" + deadrift.__version__)
         raise typer.Exit()
+
 
 app = typer.Typer(
     name="deadrift",
@@ -66,6 +69,46 @@ def _run_pipeline(path, no_git, github_repo, github_token, traffic_log, threshol
     return result, target
 
 
+# ── AI comment detection ──────────────────────────────────────────────────────
+
+# Patterns that identify AI-generated garbage comments.
+# Only matches comment lines (start with #), never code.
+_GARBAGE_PATTERNS: list[re.Pattern] = [
+    # Confidence/quality claims
+    re.compile(r"#.*\b(100\s*%|perfect(ly)?|fully\s+tested|working\s+fine|works?\s+(great|perfectly))\b", re.I),
+    # AI authorship markers
+    re.compile(r"#.*(ai[\s\-]*(generated|reviewed|written|created)|auto[\s\-]*generated)", re.I),
+    re.compile(r"#.*(copilot|chatgpt|gpt[\s\-]*[34]?|claude[\s\-]*(generated|wrote))", re.I),
+    # Suppression abuse
+    re.compile(r"#.*(do\s+not\s+modify|don'?t\s+modify|no\s+changes?\s+needed)", re.I),
+    # Hype phrases
+    re.compile(r"#.*(best\s+(way|implementation|approach|practice)|optimized?\s+for\s+maximum)", re.I),
+    re.compile(r"#.*(lgtm|looks?\s+good\s+to\s+me)\b", re.I),
+    # Emoji-heavy comment lines (3+ emoji on a comment line = garbage)
+    re.compile(r"#[^\n]*([🚀🎉✨💯🔥👍🤖⚡🌟💪🎯✅🏆😎🤩]{3,}|"
+               r"(?:[🚀🎉✨💯🔥👍🤖⚡🌟💪🎯✅🏆😎🤩].*){3,})", re.U),
+    # Inline trailing garbage (code followed by hype comment)
+    re.compile(r".+#\s*(works?\s+(great|perfectly)|lgtm|perfect|100\s*%)[!.\s]*$", re.I),
+]
+
+
+def _is_garbage_comment(line: str) -> bool:
+    """Return True only if this line is a garbage AI comment."""
+    stripped = line.strip()
+    # Must be a comment line or end with a trailing comment
+    if not stripped:
+        return False
+    # Pure comment line
+    is_comment_line = stripped.startswith("#")
+    # Inline trailing comment (code + #)
+    has_inline = "#" in stripped and not stripped.startswith("#")
+
+    if not is_comment_line and not has_inline:
+        return False
+
+    return any(p.search(stripped) for p in _GARBAGE_PATTERNS)
+
+
 @app.command()
 def scan(
     path: str = typer.Argument(".", help="Path to scan"),
@@ -101,22 +144,20 @@ def scan(
 def prune(
     path: str = typer.Argument(".", help="Path to scan and prune"),
     no_git: bool = typer.Option(False, "--no-git"),
-    threshold: int = typer.Option(30, "--threshold", "-t",
-                                  help="Min confidence score to show (default 30)"),
+    threshold: int = typer.Option(30, "--threshold", "-t"),
     github_repo: Optional[str] = typer.Option(None, "--github-repo"),
     github_token: Optional[str] = typer.Option(None, "--github-token"),
     traffic_log: Optional[str] = typer.Option(None, "--traffic-log"),
-    dry_run: bool = typer.Option(False, "--dry-run",
-                                 help="Preview what would happen without changing files"),
+    dry_run: bool = typer.Option(False, "--dry-run"),
 ):
     """
     Interactively review and remove dead code.
 
-    For each flagged symbol you choose:
-      d = delete it permanently
-      c = comment it out (safer, reversible)
-      s = skip it for now
-      k = suppress forever (adds # deadrift: keep)
+    For each flagged symbol choose:
+      d = delete permanently
+      c = comment out (reversible)
+      k = suppress forever (# deadrift: keep)
+      s = skip
     """
     console.print("[dim]Scanning " + str(Path(path).resolve()) + "...[/dim]")
     result, target = _run_pipeline(path, no_git, github_repo, github_token,
@@ -134,25 +175,20 @@ def prune(
     if dry_run:
         console.print("[dim]DRY RUN — no files will be changed[/dim]")
     else:
-        console.print("[dim]For each symbol choose:[/dim]  "
+        console.print("[dim]For each symbol:[/dim]  "
                       "[bold red]d[/bold red]=delete  "
                       "[bold yellow]c[/bold yellow]=comment out  "
                       "[bold cyan]k[/bold cyan]=keep (suppress)  "
                       "[dim]s[/dim]=skip")
     console.print("")
 
-    deleted   = []
-    commented = []
-    kept      = []
-    skipped   = []
+    deleted, commented, kept, skipped = [], [], [], []
 
-    for i, sym in enumerate(sorted(candidates,
-                                   key=lambda s: s.confidence_score or 0,
+    for i, sym in enumerate(sorted(candidates, key=lambda s: s.confidence_score or 0,
                                    reverse=True), start=1):
         score = sym.confidence_score or 0
         color = "red" if score >= 80 else "yellow" if score >= 60 else "cyan"
 
-        # Show symbol header
         console.print(
             "[dim](" + str(i) + "/" + str(len(candidates)) + ")[/dim]  "
             "[" + color + "][bold]" + str(int(score)) + "% confidence dead[/bold][/" + color + "]"
@@ -160,7 +196,6 @@ def prune(
         console.print("  [bold white]" + sym.name + "[/bold white]"
                       + "  [dim]" + sym.file + ":" + str(sym.line) + "[/dim]")
 
-        # Show evidence
         signals = []
         if not sym.callers:            signals.append("no callers")
         if sym.traffic_calls == 0:     signals.append("zero traffic")
@@ -176,46 +211,37 @@ def prune(
             console.print("")
             continue
 
-        # Interactive prompt
         while True:
             try:
                 raw = input("  Action [d/c/k/s] (default=s): ").strip().lower()
             except (EOFError, KeyboardInterrupt):
-                console.print("\n[yellow]Interrupted — stopping prune.[/yellow]")
+                console.print("\n[yellow]Interrupted.[/yellow]")
                 _print_prune_summary(deleted, commented, kept, skipped)
                 return
-
             if raw == "":
                 raw = "s"
-
             if raw in ("d", "c", "k", "s"):
                 break
-            console.print("  [red]Invalid choice. Enter d, c, k, or s.[/red]")
+            console.print("  [red]Enter d, c, k, or s.[/red]")
 
         if raw == "d":
-            success = _delete_symbol(sym)
-            if success:
+            if _delete_symbol(sym):
                 deleted.append(sym.name)
                 console.print("  [red]Deleted[/red] " + sym.name)
             else:
-                console.print("  [yellow]Could not delete (file path issue) — skipped[/yellow]")
                 skipped.append(sym.name)
-
+                console.print("  [yellow]Could not delete — skipped[/yellow]")
         elif raw == "c":
-            success = _comment_symbol(sym)
-            if success:
+            if _comment_symbol(sym):
                 commented.append(sym.name)
                 console.print("  [yellow]Commented out[/yellow] " + sym.name)
             else:
-                console.print("  [yellow]Could not comment (file path issue) — skipped[/yellow]")
                 skipped.append(sym.name)
-
+                console.print("  [yellow]Could not comment — skipped[/yellow]")
         elif raw == "k":
             _suppress_symbol(sym)
             kept.append(sym.name)
-            console.print("  [cyan]Suppressed[/cyan] " + sym.name
-                          + " [dim](added # deadrift: keep)[/dim]")
-
+            console.print("  [cyan]Suppressed[/cyan] " + sym.name + " [dim](# deadrift: keep added)[/dim]")
         else:
             skipped.append(sym.name)
             console.print("  [dim]Skipped[/dim]")
@@ -228,89 +254,236 @@ def prune(
 def _print_prune_summary(deleted, commented, kept, skipped):
     console.print("[bold]Summary[/bold]")
     if deleted:
-        console.print("  [red]Deleted (" + str(len(deleted)) + "):[/red]   "
-                      + ", ".join(deleted))
+        console.print("  [red]Deleted (" + str(len(deleted)) + "):[/red]   " + ", ".join(deleted))
     if commented:
-        console.print("  [yellow]Commented (" + str(len(commented)) + "):[/yellow] "
-                      + ", ".join(commented))
+        console.print("  [yellow]Commented (" + str(len(commented)) + "):[/yellow] " + ", ".join(commented))
     if kept:
-        console.print("  [cyan]Kept (" + str(len(kept)) + "):[/cyan]      "
-                      + ", ".join(kept))
+        console.print("  [cyan]Kept (" + str(len(kept)) + "):[/cyan]      " + ", ".join(kept))
     if skipped:
-        console.print("  [dim]Skipped (" + str(len(skipped)) + "):[/dim]    "
-                      + ", ".join(skipped))
+        console.print("  [dim]Skipped (" + str(len(skipped)) + "):[/dim]    " + ", ".join(skipped))
 
 
-@app.command()
+@app.command(name="clean-comments")
 def clean_comments(
     path: str = typer.Argument(".", help="Path to clean"),
-    dry_run: bool = typer.Option(False, "--dry-run"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="Preview without removing"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Skip confirmation prompt"),
 ):
     """
-    Remove AI-generated garbage comments from source files.
+    Remove AI-generated garbage comments from Python source files.
 
-    Detects and removes lines like:
+    Detects lines matching hype/AI patterns (not legitimate code comments).
+    Always shows a preview and asks confirmation before removing anything.
+
+    Examples of what gets removed:
       # This is 100% working and fully tested!
-      # AI generated this perfectly
-      # LGTM emoji
-      # Auto-generated by AI assistant
-      # Perfect implementation below
+      # AI generated this perfectly — do not modify
+      # LGTM 👍 👍 👍
+      result = compute()  # works great! ✨
     """
-    import re
-
-    GARBAGE_PATTERNS = [
-        re.compile(r"#.*\b(100%|perfect|perfectly|lgtm|working fine|fully tested)\b.*", re.I),
-        re.compile(r"#.*\b(ai generated|auto.generated|do not modify|don.t modify)\b.*", re.I),
-        re.compile(r"#.*\b(best way|best implementation|optimized for maximum)\b.*", re.I),
-        re.compile(r"#.*\b(works great|works perfectly|no changes needed)\b.*", re.I),
-        re.compile(r"#.*[🚀🎉✨💯🔥👍🤖⚡🌟💪🎯✅].*"),
-        re.compile(r"#.*\b(ai reviewed|gpt|copilot|claude generated)\b.*", re.I),
-        re.compile(r".*#\s*(Works great|Perfect|LGTM|100%)[!.]*\s*[🚀🎉✨💯��👍🤖✅]?.*", re.I),
+    target = Path(path).resolve()
+    py_files = [
+        f for f in target.rglob("*.py")
+        if ".venv" not in str(f) and "__pycache__" not in str(f)
     ]
 
-    target = Path(path).resolve()
-    py_files = [f for f in target.rglob("*.py") if ".venv" not in str(f)]
+    # First pass: collect all garbage without touching files
+    findings: list[tuple[Path, list[tuple[int, str]], list[str]]] = []
+    total_found = 0
 
-    total_removed = 0
-    files_changed = 0
-
-    for filepath in py_files:
+    for filepath in sorted(py_files):
         try:
-            lines = filepath.read_text(encoding="utf-8", errors="ignore").splitlines(keepends=True)
+            raw = filepath.read_text(encoding="utf-8", errors="ignore")
         except Exception:
             continue
 
-        clean_lines = []
-        removed_in_file = []
+        lines = raw.splitlines(keepends=True)
+        clean_lines: list[str] = []
+        removed: list[tuple[int, str]] = []
 
         for i, line in enumerate(lines, start=1):
-            stripped = line.strip()
-            is_garbage = any(p.search(stripped) for p in GARBAGE_PATTERNS)
-            if is_garbage:
-                removed_in_file.append((i, stripped))
+            if _is_garbage_comment(line):
+                removed.append((i, line.rstrip()))
             else:
                 clean_lines.append(line)
 
-        if removed_in_file:
-            files_changed += 1
-            total_removed += len(removed_in_file)
-            short = filepath.name
-            console.print("[yellow]" + short + "[/yellow]  ("
-                          + str(len(removed_in_file)) + " lines)")
-            for lineno, content in removed_in_file:
-                console.print("  [dim]line " + str(lineno) + ":[/dim] " + content)
-            if not dry_run:
-                filepath.write_text("".join(clean_lines), encoding="utf-8")
+        if removed:
+            findings.append((filepath, removed, clean_lines))
+            total_found += len(removed)
+
+    if total_found == 0:
+        console.print("[green]No garbage AI comments found.[/green]")
+        return
+
+    # Always show preview
+    console.print("[bold]Found " + str(total_found) + " garbage comment(s) in "
+                  + str(len(findings)) + " file(s):[/bold]\n")
+
+    for filepath, removed, _ in findings:
+        short = str(filepath.relative_to(target) if filepath.is_relative_to(target) else filepath.name)
+        console.print("[yellow]" + short + "[/yellow]  (" + str(len(removed)) + " line(s))")
+        for lineno, text in removed:
+            console.print("  [dim]line " + str(lineno) + ":[/dim] " + text)
         console.print("")
 
-    if total_removed == 0:
-        console.print("[green]No garbage comments found.[/green]")
-    elif dry_run:
-        console.print("[dim][DRY RUN] Would remove " + str(total_removed)
-                      + " lines from " + str(files_changed) + " file(s)[/dim]")
+    if dry_run:
+        console.print("[dim][DRY RUN] No files changed. Remove --dry-run to act.[/dim]")
+        return
+
+    # Confirmation
+    if not yes:
+        console.print("[bold]Remove " + str(total_found) + " line(s)?[/bold]  "
+                      "[dim]y=yes all  n=cancel  p=per-file[/dim]")
+        try:
+            choice = input("  Choice [y/n/p] (default=n): ").strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            console.print("\n[yellow]Cancelled.[/yellow]")
+            return
+
+        if choice == "p":
+            removed_total = 0
+            for filepath, removed, clean_lines in findings:
+                short = filepath.name
+                console.print("[yellow]" + short + "[/yellow] — " + str(len(removed)) + " line(s)")
+                try:
+                    fc = input("  Remove from this file? [y/n] (default=n): ").strip().lower()
+                except (EOFError, KeyboardInterrupt):
+                    break
+                if fc == "y":
+                    filepath.write_text("".join(clean_lines), encoding="utf-8")
+                    removed_total += len(removed)
+                    console.print("  [green]Cleaned[/green] " + short)
+                else:
+                    console.print("  [dim]Skipped[/dim] " + short)
+            console.print("\n[green]Removed " + str(removed_total) + " line(s).[/green]")
+            return
+        elif choice != "y":
+            console.print("[yellow]Cancelled — no files changed.[/yellow]")
+            return
+
+    # Remove all
+    for filepath, removed, clean_lines in findings:
+        filepath.write_text("".join(clean_lines), encoding="utf-8")
+
+    console.print("[green]Removed " + str(total_found) + " garbage comment line(s) from "
+                  + str(len(findings)) + " file(s).[/green]")
+
+
+@app.command()
+def explain(
+    symbol_name: str = typer.Argument(..., help="Symbol to explain"),
+    path: str = typer.Option(".", "--path", "-p"),
+    model: str = typer.Option("llama3", "--model", "-m",
+                               help="Ollama model to use (default: llama3)"),
+):
+    """
+    AI explanation of why a symbol is likely dead (runs locally via Ollama).
+
+    Requires Ollama running locally: https://ollama.com
+    Pull a model first:  ollama pull llama3
+
+    No API keys. No cost. Fully local.
+    """
+    result, _ = _run_pipeline(path, no_git=True, github_repo=None,
+                               github_token=None, traffic_log=None, threshold=0)
+    found = [s for s in result.symbols if s.name == symbol_name]
+    if not found:
+        console.print("[red]Symbol not found: " + symbol_name + "[/red]")
+        raise typer.Exit(1)
+
+    sym = found[0]
+
+    # Read the actual source of this symbol
+    source_snippet = _extract_source(sym)
+
+    # Build evidence summary
+    evidence = []
+    if not sym.callers:
+        evidence.append("no callers found in the codebase")
     else:
-        console.print("[green]Removed " + str(total_removed) + " lines from "
-                      + str(files_changed) + " file(s)[/green]")
+        evidence.append("callers: " + ", ".join(sym.callers))
+    if sym.traffic_calls == 0:
+        evidence.append("zero production traffic")
+    elif sym.traffic_calls is not None:
+        evidence.append(str(sym.traffic_calls) + " traffic calls")
+    if sym.tickets_open is False:
+        evidence.append("linked ticket is CLOSED")
+    elif sym.ticket_refs:
+        evidence.append("ticket refs: " + ", ".join(sym.ticket_refs))
+    if sym.last_modified_days:
+        evidence.append("last modified " + str(sym.last_modified_days) + " days ago")
+
+    score_val = int(sym.confidence_score or 0)
+
+    prompt = (
+        "You are a senior software engineer doing a code review.\n\n"
+        "A dead code detector flagged this Python symbol as " + str(score_val) + "% likely dead.\n\n"
+        "Symbol: " + sym.name + "\n"
+        "File: " + sym.file + "\n"
+        "Evidence: " + "; ".join(evidence) + "\n\n"
+        "Source code:\n```python\n" + (source_snippet or "(could not extract source)") + "\n```\n\n"
+        "In 3-5 sentences: explain WHY this is likely dead code, what risk exists in deleting it, "
+        "and whether you recommend deleting, commenting out, or keeping it. Be direct and concrete."
+    )
+
+    console.print("")
+    console.print("[bold]" + sym.name + "[/bold]  [red]" + str(score_val) + "% dead[/red]")
+    console.print("[dim]Asking " + model + " via Ollama...[/dim]\n")
+
+    try:
+        import urllib.request
+        import urllib.error
+
+        payload = json.dumps({
+            "model": model,
+            "prompt": prompt,
+            "stream": False,
+        }).encode()
+
+        req = urllib.request.Request(
+            "http://localhost:11434/api/generate",
+            data=payload,
+            headers={"Content-Type": "application/json"},
+            method="POST",
+        )
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read())
+            explanation = data.get("response", "").strip()
+
+        console.print("[bold cyan]AI Analysis:[/bold cyan]")
+        console.print(explanation)
+        console.print("")
+
+    except Exception as e:
+        err = str(e)
+        if "111" in err or "Connection refused" in err or "urlopen" in err.lower():
+            console.print("[red]Ollama is not running.[/red]")
+            console.print("[dim]Start it with:  ollama serve")
+            console.print("Pull a model with: ollama pull llama3[/dim]")
+        else:
+            console.print("[red]Error: " + err + "[/red]")
+        raise typer.Exit(1)
+
+
+def _extract_source(sym) -> str:
+    """Extract the source lines for a symbol from its file."""
+    try:
+        filepath = Path(sym.file)
+        if not filepath.exists():
+            return ""
+        lines = filepath.read_text(encoding="utf-8").splitlines()
+        start = sym.line - 1
+        end = start + 1
+        while end < len(lines):
+            line = lines[end]
+            if line.strip() and not line[0].isspace():
+                break
+            end += 1
+        # Cap at 40 lines to keep prompt manageable
+        snippet_lines = lines[start:min(end, start + 40)]
+        return "\n".join(snippet_lines)
+    except Exception:
+        return ""
 
 
 @app.command()
@@ -382,7 +555,6 @@ def annotate(
 
 
 def _delete_symbol(sym) -> bool:
-    """Delete a symbol's entire definition. Returns True on success."""
     try:
         filepath = Path(sym.file)
         if not filepath.is_absolute():
@@ -406,7 +578,6 @@ def _delete_symbol(sym) -> bool:
 
 
 def _comment_symbol(sym) -> bool:
-    """Comment out a symbol's definition. Returns True on success."""
     try:
         filepath = Path(sym.file)
         if not filepath.is_absolute():
@@ -421,10 +592,9 @@ def _comment_symbol(sym) -> bool:
             if line.strip() and not line[0].isspace():
                 break
             end += 1
-        # Add header comment, then comment each line
         header = "# deadrift: commented out — " + str(int(sym.confidence_score or 0)) + "% dead\n"
         lines.insert(start, header)
-        end += 1  # account for inserted header
+        end += 1
         for i in range(start + 1, end):
             if not lines[i].startswith("#"):
                 lines[i] = "# " + lines[i]
@@ -436,14 +606,12 @@ def _comment_symbol(sym) -> bool:
 
 
 def _suppress_symbol(sym) -> None:
-    """Add # deadrift: keep above the symbol definition."""
     try:
         filepath = Path(sym.file)
         if not filepath.is_absolute():
             return
         lines = filepath.read_text(encoding="utf-8").splitlines(keepends=True)
-        insert_at = sym.line - 1
-        lines.insert(insert_at, "# deadrift: keep\n")
+        lines.insert(sym.line - 1, "# deadrift: keep\n")
         filepath.write_text("".join(lines), encoding="utf-8")
     except Exception as e:
         console.print("[yellow]Suppress error: " + str(e) + "[/yellow]")
